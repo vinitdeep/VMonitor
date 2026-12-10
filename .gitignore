@@ -1,0 +1,15 @@
+# build outputs
+windows/build/
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/app/.cxx/
+# machine-specific
+android/local.properties
+.idea/
+*.iml
+# test recordings
+*.wav
+*.csv
+windows/bin/
