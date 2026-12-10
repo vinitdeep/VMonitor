@@ -10,9 +10,9 @@ for audio, no paid services.
 ```
 
 Status as of 2026-12-11: **Phase 1 (Windows transmitter) and Phase 2 (Android receiver) work end to end**,
-tested PC → phone with live input. **True acoustic end-to-end latency has not been measured yet**: that
-needs the loopback cable described in [docs/LATENCY_TESTING.md](docs/LATENCY_TESTING.md). See
-[Measured results](#measured-results) for what has and hasn't been verified.
+tested PC → phone over **5 GHz Wi-Fi** and USB with live input. **Measured end-to-end latency on the test phone
+(realme X) over Wi-Fi: median 67 ms (Balanced) / 75 ms (Stable)**, most of it the phone's own audio output.
+See [Measured results](#measured-results).
 
 **Download:** the ready-to-run Windows tools (zip) and the Android APK are on the
 [Releases page](https://github.com/vinitdeep/VMonitor/releases).
@@ -76,7 +76,7 @@ earphones, volume, mute and latency modes. Right: live receiver statistics.
  sound in ─► ADC ─► capture period ─► packet ─► network ─► jitter buffer ─► Android output ─► DAC ─► ears
                      3 ms (AudioBox)   1.3 ms   1-3 ms*    adaptive          phone-dependent
                                                            (2-20+ ms)        (realme X ≈ 30 ms)
- * measured over USB tethering; Wi-Fi not yet measured. ADC/DAC converter delay is not measured separately.
+ * clock-sync estimate. The total from input to phone speaker was measured acoustically (see Measured results).
 ```
 
 The PC side and the network are a few milliseconds. The two big variables are the network's worst
@@ -218,6 +218,22 @@ All on this development setup (2026-12-11). PC: PreSonus AudioBox USB 96, Window
 | PC → phone over USB tethering | one-way p50 1.38 ms, p95 2.23 ms, p99 3.23 ms; 0–2 lost of ≈ 66,000 | app clock-sync estimate |
 | Jitter buffer over USB tethering | Balanced ≈ 12–22 ms; Ultra-low ≈ 8–13 ms with more underruns | app stats |
 | Clock drift PC ↔ phone | ≈ −36 ppm, tracked automatically | app stats |
+| Wi-Fi link (AirFiber_5G, 5220 MHz, RSSI −40 dBm, 866 Mbit/s; PC on Ethernet) | ping PC → phone 1–2 ms, 0 % loss; 0 audio packets lost; phone found the PC by itself (no `--client`) | ping, vmon-tx |
+
+### End-to-end latency (measured)
+
+Acoustic loopback: `vmon-tx --measure --return-channel 2`. A chirp is injected into the capture stream; a mic
+on AudioBox input 2 hears the phone's **speaker** play it; both are timed on the AudioBox clock. Includes
+everything from capture to sound in the air (a few cm of air ≈ 0.1–0.3 ms; the input ADC is not included).
+
+| Link | Mode | n | Median | p95 | p99 | Min–max | Dropouts (buffer underruns) |
+|---|---|---|---|---|---|---|---|
+| **Wi-Fi 5 GHz** | Balanced | 92 | **66.9 ms** | 72.2 | 74.3 | 48.8–74.3 | ≈ 1 every 2–5 s |
+| **Wi-Fi 5 GHz** | Stable | 123 | **75.3 ms** | 78.2 | 78.3 | 59.4–78.3 | **0** after settling (≈ 2 min) |
+| USB tethering | Balanced | 52 | 56.5 ms | 60.3 | 60.4 | 47.8–60.4 | 12 in 2 min |
+| USB tethering | Ultra-low | 10 | 52.2 ms | 57.6 | 57.6 | 48.2–57.6 | 43 in 100 s |
+
+On this phone: use **Stable** on Wi-Fi for clean audio (+8 ms) and Balanced only if occasional clicks are acceptable.
 
 **Important findings:**
 
@@ -225,19 +241,21 @@ All on this development setup (2026-12-11). PC: PreSonus AudioBox USB 96, Window
    Android's audio HAL, not in the app. Hitting single-digit milliseconds needs a phone that offers AAudio
    **MMAP exclusive** output; the app's stats screen shows `mmap`/`exclusive` for each phone. Test candidate
    phones before buying several.
-2. **The USB tether link delivers packets in 10–20 ms bursts** (confirmed with kernel receive timestamps,
-   so it isn't the app's receive thread). That forces the jitter buffer up. Wi-Fi wasn't testable here: the
-   phone and PC were on different networks. Measure your Wi-Fi with the steps in LATENCY_TESTING.md.
-3. Receiver-side estimate on this phone over USB (Balanced): ≈ 3 ms capture + ≈ 1.4 ms network + 12–22 ms
-   buffer + ≈ 30 ms output ≈ **45–55 ms. This is an estimate, not a measurement.** Measure the real number with
-   `vmon-tx --measure`.
+2. **Packets reach this phone's sockets in 10–28 ms bursts, over both Wi-Fi and USB.** Kernel receive
+   timestamps show the same gaps, so the app's receive thread isn't the cause. The PC sends on time
+   (packet age at send p99 1 ms), and switching qWAVE QoS off made no difference. The bursts appear between
+   the PC's network stack and the phone's socket; the realme X's network driver or power saving is the main
+   suspect (same pattern on two different links). The jitter buffer has to cover them (≈ 20–36 ms), so this
+   is the second-largest part of the latency. Testing a second phone will show whether it is
+   phone-specific.
 
 ## Limitations / not done yet
 
 - **ASIO is not implemented.** No ASIO driver is installed on the development PC to test with, and the
   Steinberg ASIO SDK has its own licence (see DEPENDENCIES.md). WASAPI exclusive is used instead. For the
   AudioBox, ASIO (PreSonus Universal Control) may allow periods below WASAPI's 3 ms.
-- Real Wi-Fi performance and true end-to-end latency are still to be measured (Phase 4).
+- Measured on one phone only (realme X, speaker output). Other phones, wired earphones, long soak tests and
+  range/roaming tests are still to do (Phase 4).
 - No automatic discovery yet: you type the PC's IP (discovery is Phase 7).
 - One transmitter mix to all phones; per-musician mixes are Phase 6.
 - Gradle wrapper for Windows only (`gradlew.bat`).

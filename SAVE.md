@@ -11,6 +11,11 @@ Last updated 2026-12-11. GitHub: PUBLIC repo vinitdeep/VMonitor (MIT) (main), re
   mode switch, signal-loss state, disconnect. Results in README "Measured results".
 
 ## Key findings
+- 2026-12-11 MEASURED e2e (acoustic, phone speaker → mic on AudioBox in 2): Wi-Fi AirFiber_5G Balanced median
+  66.9 ms (p95 72.2), Stable 75.3 ms (p95 78.2, 0 underruns); USB Balanced 56.5 ms. Phone Wi-Fi IP was
+  192.168.31.224, PC 192.168.31.231; phone found PC via Hello (firewall allow rules for vmon-tx exist).
+- Packet bursts 10–28 ms on the phone on BOTH Wi-Fi and USB; PC send timing fine; --no-qos no change →
+  suspect realme X driver/power saving. Test the realme 11 Pro+ next.
 - AudioBox WASAPI minimum period = 3.00 ms (144 frames); 32/64/128 requests all become 144.
 - realme X: no MMAP; AAudio shared FAST track; output latency ≈ 30 ms (HAL). Can't do < 10 ms.
 - USB tether delivers packets in 10–20 ms bursts (kernel timestamps confirm), so the jitter buffer is
@@ -26,7 +31,7 @@ Last updated 2026-12-11. GitHub: PUBLIC repo vinitdeep/VMonitor (MIT) (main), re
   corrupts binary).
 
 ## Next (Phase 4+)
-1. Put phone + PC on one network (dedicated 5 GHz AP, PC on Ethernet) and measure Wi-Fi.
-2. Loopback cable phone out → AudioBox input 2; `vmon-tx --measure --return-channel 2` per mode.
-3. Try a phone with AAudio MMAP exclusive (stats screen shows mmap/exclusive).
+1. Test a second phone (realme 11 Pro+): MMAP? same packet bursts?
+2. Earphone output via cable into AudioBox input 2 (more reliable than speaker→mic; many chirps were missed).
+3. Investigate the packet bursts (phone Wi-Fi power save / driver).
 4. ASIO backend (PreSonus driver) for < 3 ms capture; soak/failure tests; discovery; per-musician mixes.
