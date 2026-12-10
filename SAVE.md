@@ -1,6 +1,6 @@
 # V Monitor: status (read this first)
 
-Last updated 2026-12-11. Not a git repo yet (nothing committed).
+Last updated 2026-12-11. GitHub: PRIVATE repo vinitdeep/VMonitor (main), release v0.1.0 has the exe zip + APK.
 
 ## Done
 - Phase 1 Windows transmitter `vmon-tx` (WASAPI exclusive, MMCSS, UDP, redundancy, live stats, loopback e2e
