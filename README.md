@@ -14,15 +14,87 @@ tested PC → phone with live input. **True acoustic end-to-end latency has not 
 needs the loopback cable described in [docs/LATENCY_TESTING.md](docs/LATENCY_TESTING.md). See
 [Measured results](#measured-results) for what has and hasn't been verified.
 
+**Download:** the ready-to-run Windows tools (zip) and the Android APK are on the
+[Releases page](https://github.com/vinitdeep/VMonitor/releases).
+
+## Screenshots
+
+All real captures from a live session (2026-12-11): AudioBox USB 96 input on the PC, realme X phone
+connected over USB tethering.
+
+**Windows transmitter.** `vmon-tx` capturing in WASAPI exclusive mode (3 ms period) and sending 750
+packets/s. The phone appears under *Receivers* with its own report: buffer, output latency, network
+delay, loss, underruns, drift and output route.
+
+![Windows transmitter live console](docs/screenshots/windows-transmitter.png)
+
+**Choosing the input.** `vmon-tx --list` shows every capture device (and playback devices for `--loopback`).
+
+![vmon-tx device list](docs/screenshots/windows-device-list.png)
+
+**Android receiver.** Left: playing, with the warning that the phone speaker is in use instead of
+earphones, volume, mute and latency modes. Right: live receiver statistics.
+
+<p>
+<img src="docs/screenshots/android-playing.png" width="300" alt="V Monitor app playing">
+&nbsp;
+<img src="docs/screenshots/android-statistics.png" width="300" alt="V Monitor app statistics">
+</p>
+
+## How it works
+
+### In plain words
+
+1. **The PC listens to your mixer.** Plug the monitor mix (or any source) into an audio interface input.
+   `vmon-tx` opens the interface in *exclusive* mode, so Windows doesn't mix, resample or buffer it, and
+   reads it in tiny 3 ms chunks.
+2. **It cuts the audio into small packets.** Every 64 samples (1.33 ms of audio) become one network
+   packet: raw 16-bit sound, no compression, so no encoding delay. Each packet also carries a copy of the
+   previous chunk, so one lost packet doesn't cause a gap.
+3. **The packets go straight to each phone over Wi-Fi.** Plain UDP on your local network: no internet,
+   no server, no retransmission waits. A phone joins by sending "hello" to the PC's IP address five
+   times a second. The PC sends audio to every phone that is saying hello, and the hello messages carry
+   each phone's statistics back to the PC console.
+4. **The phone keeps just enough audio in reserve.** Wi-Fi delivers packets unevenly, so the app holds a
+   small *jitter buffer*. It continuously measures the worst recent delay and keeps the buffer only that
+   big plus a small margin (pick *Ultra-low*, *Balanced* or *Stable*). If the network gets worse it
+   grows; when it calms down it shrinks again by playing very slightly faster (inaudible).
+5. **It corrects for clock drift.** The PC's interface and the phone run on separate crystal clocks that
+   differ by tens of parts per million. Left alone, the buffer would slowly empty or overflow. The app
+   measures the difference and resamples by exactly that amount.
+6. **It plays through Android's fastest audio path.** The app requests Android's low-latency mode
+   (AAudio via Google's Oboe library) at the phone's own sample rate. Before the sound reaches your
+   ears it applies volume, a safety limiter at −1 dBFS, and smooth fades for mute, dropouts and loss of
+   connection, so there are no loud pops.
+7. **It stays running.** A foreground service with Wi-Fi and wake locks keeps audio going with the screen
+   off. Unplugging the earphones mutes playback instead of switching to the speaker. If the PC
+   disappears the app fades to silence, shows *Signal lost* and reconnects automatically.
+
+### Where the latency goes
+
+```
+ sound in ─► ADC ─► capture period ─► packet ─► network ─► jitter buffer ─► Android output ─► DAC ─► ears
+                     3 ms (AudioBox)   1.3 ms   1-3 ms*    adaptive          phone-dependent
+                                                           (2-20+ ms)        (realme X ≈ 30 ms)
+ * measured over USB tethering; Wi-Fi not yet measured. ADC/DAC converter delay is not measured separately.
+```
+
+The PC side and the network are a few milliseconds. The two big variables are the network's worst
+moments, which size the jitter buffer, and the phone's output path. Measure the real total with the
+loopback test ([docs/LATENCY_TESTING.md](docs/LATENCY_TESTING.md)); don't trust ping or any single
+estimate.
+
 ## What is in the box
+
+The `.exe` files and the APK come from the [Releases page](https://github.com/vinitdeep/VMonitor/releases) or from building the source (below).
 
 | Path | What |
 |---|---|
-| `windows/bin/vmon-tx.exe` | Transmitter: WASAPI exclusive capture → UDP. Live meters, per-receiver stats, loopback latency test. |
-| `windows/bin/vmon-rx.exe` | PC test receiver: loss, reordering, RFC 3550 jitter, transit, drift; can record what it receives to WAV. |
-| `windows/bin/vmon-latency.exe` | Offline latency analyser for 2-channel recordings + self-test. |
-| `windows/bin/vmon-playout-sim.exe` | Runs the Android playout code (jitter buffer, drift, concealment) on the PC against simulated networks. |
-| `android/app/build/outputs/apk/release/app-release.apk` | The Android receiver app (`com.vmonitor.app`). |
+| `vmon-tx.exe` | Transmitter: WASAPI exclusive capture → UDP. Live meters, per-receiver stats, loopback latency test. |
+| `vmon-rx.exe` | PC test receiver: loss, reordering, RFC 3550 jitter, transit, drift; can record what it receives to WAV. |
+| `vmon-latency.exe` | Offline latency analyser for 2-channel recordings + self-test. |
+| `vmon-playout-sim.exe` | Runs the Android playout code (jitter buffer, drift, concealment) on the PC against simulated networks. |
+| `VMonitor-<version>.apk` | The Android receiver app (`com.vmonitor.app`). |
 | `common/` | Wire protocol and lock-free helpers shared by both sides. |
 | `docs/` | [PROTOCOL.md](docs/PROTOCOL.md), [LATENCY_TESTING.md](docs/LATENCY_TESTING.md), [DEPENDENCIES.md](docs/DEPENDENCIES.md). |
 
@@ -36,7 +108,7 @@ needs the loopback cable described in [docs/LATENCY_TESTING.md](docs/LATENCY_TES
 ## Install
 
 ### Windows transmitter
-The `.exe` files are self-contained (static MSVC runtime). Copy `windows\bin\vmon-tx.exe` anywhere and run it from a terminal.
+Download `vmon-windows-x64-<version>.zip` from Releases and unzip it anywhere. The `.exe` files are self-contained (static MSVC runtime). Run `vmon-tx.exe` from a terminal.
 
 The first time it runs, Windows Firewall may ask to allow `vmon-tx` on private networks. Allow it. Or add a rule
 yourself from an **administrator** PowerShell:
@@ -47,7 +119,7 @@ If you use a VPN client (NordVPN etc.), enable its "allow LAN / local network" o
 
 ### Android receiver
 ```powershell
-adb install -r android\app\build\outputs\apk\release\app-release.apk
+adb install -r VMonitor-0.1.0.apk
 ```
 (or copy the APK to the phone and open it; allow "install unknown apps"). The release APK is signed with the
 Android debug key. That's fine for sideloading but not for the Play Store.
@@ -109,7 +181,7 @@ cd android
 ```
 `android/local.properties` must point `sdk.dir` at your SDK. Oboe is downloaded from Google Maven by Gradle.
 
-## How it keeps latency low
+## Technical details: how latency is kept low
 
 - **Capture:** WASAPI exclusive, event-driven, MMCSS "Pro Audio" at critical priority, the device's minimum
   period. The capture thread converts samples straight into the outgoing packet (no intermediate copies,
