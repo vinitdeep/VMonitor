@@ -38,5 +38,6 @@ licences" screen listing Oboe/AndroidX/Kotlin before a public release.
 
 ## Project code
 
-Original code in this repository. **No licence has been chosen yet**: pick one (MIT or Apache-2.0
-fit the dependencies above) before publishing.
+Original code in this repository is released under the [MIT License](../LICENSE). The MIT licence is
+compatible with the Apache-2.0 dependencies above; a redistributed APK must still carry their licence
+and NOTICE texts.

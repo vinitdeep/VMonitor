@@ -169,3 +169,7 @@ All on this development setup (2026-12-11). PC: PreSonus AudioBox USB 96, Window
 - No automatic discovery yet: you type the PC's IP (discovery is Phase 7).
 - One transmitter mix to all phones; per-musician mixes are Phase 6.
 - Gradle wrapper for Windows only (`gradlew.bat`).
+
+## Licence
+
+[MIT](LICENSE). Third-party components and their licences are listed in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).

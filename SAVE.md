@@ -1,6 +1,6 @@
 # V Monitor: status (read this first)
 
-Last updated 2026-12-11. GitHub: PRIVATE repo vinitdeep/VMonitor (main), release v0.1.0 has the exe zip + APK.
+Last updated 2026-12-11. GitHub: PUBLIC repo vinitdeep/VMonitor (MIT) (main), release v0.1.0 has the exe zip + APK.
 
 ## Done
 - Phase 1 Windows transmitter `vmon-tx` (WASAPI exclusive, MMCSS, UDP, redundancy, live stats, loopback e2e
@@ -17,7 +17,7 @@ Last updated 2026-12-11. GitHub: PRIVATE repo vinitdeep/VMonitor (main), release
   12–22 ms. Wi-Fi untested: phone (JioFiber) and PC (192.168.31.x) are on different networks.
 
 ## Test setup notes
-- Phone serial 9de7ef71. USB tether: `adb shell svc usb setFunctions rndis` → PC "Ethernet 3"
+- Test phone: realme X. USB tether: `adb shell svc usb setFunctions rndis` → PC "Ethernet 3"
   192.168.147.8, phone 192.168.147.172. Restore with `svc usb setFunctions ptp`. Tethering adds a second
   default route on the PC, so keep tests short.
 - Phone Wi-Fi was off originally. Leave it off after tests (`adb shell svc wifi disable`).
