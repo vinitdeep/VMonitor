@@ -29,12 +29,79 @@ BOOL WINAPI onCtrl(DWORD) {
   g_quit = true;
   return TRUE;
 }
+
+struct Found {
+  sockaddr_in addr;
+  AnnouncePacket a;
+};
+
+// Sends a Discover to the limited broadcast address, every interface's subnet broadcast
+// address and loopback, then collects Announce replies for `seconds`. Same method as the app.
+std::vector<Found> discover(SOCKET s, uint16_t port, double seconds) {
+  BOOL on = TRUE;
+  setsockopt(s, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&on), sizeof on);
+  std::vector<uint32_t> targets{INADDR_BROADCAST, INADDR_LOOPBACK};
+  INTERFACE_INFO ifs[32];
+  DWORD bytes = 0;
+  if (WSAIoctl(s, SIO_GET_INTERFACE_LIST, nullptr, 0, ifs, sizeof ifs, &bytes, nullptr, nullptr) == 0) {
+    for (DWORD i = 0; i < bytes / sizeof(INTERFACE_INFO); ++i) {
+      if (!(ifs[i].iiFlags & IFF_UP) || (ifs[i].iiFlags & IFF_LOOPBACK)) continue;
+      const uint32_t ip = ntohl(ifs[i].iiAddress.AddressIn.sin_addr.s_addr);
+      const uint32_t mask = ntohl(ifs[i].iiNetmask.AddressIn.sin_addr.s_addr);
+      if (ip == 0 || mask == 0 || mask == 0xFFFFFFFFu) continue;
+      const uint32_t bc = ip | ~mask;
+      if (std::find(targets.begin(), targets.end(), bc) == targets.end()) targets.push_back(bc);
+    }
+  }
+  std::random_device rd;
+  DiscoverPacket d{};
+  d.h = makeHeader(PacketType::Discover, sizeof d);
+  d.nonce = rd();
+  std::vector<Found> found;
+  const int64_t end = nowUs() + static_cast<int64_t>(seconds * 1e6);
+  int64_t nextSend = 0;
+  uint8_t buf[2048];
+  while (nowUs() < end && !g_quit.load()) {
+    if (nowUs() >= nextSend) {  // repeat: broadcasts over Wi-Fi are sent without retries
+      for (uint32_t t : targets) {
+        sockaddr_in to{};
+        to.sin_family = AF_INET;
+        to.sin_port = htons(port);
+        to.sin_addr.s_addr = htonl(t);
+        sendto(s, reinterpret_cast<const char*>(&d), sizeof d, 0, reinterpret_cast<sockaddr*>(&to), sizeof to);
+      }
+      nextSend = nowUs() + 500000;
+    }
+    fd_set rs;
+    FD_ZERO(&rs);
+    FD_SET(s, &rs);
+    timeval tv{0, 50000};
+    if (select(0, &rs, nullptr, nullptr, &tv) <= 0) continue;
+    sockaddr_in from{};
+    int fl = sizeof from;
+    const int n = recvfrom(s, reinterpret_cast<char*>(buf), sizeof buf, 0, reinterpret_cast<sockaddr*>(&from), &fl);
+    if (n != static_cast<int>(sizeof(AnnouncePacket)) ||
+        peekType(buf, static_cast<size_t>(n)) != static_cast<uint8_t>(PacketType::Announce))
+      continue;
+    Found f;
+    f.addr = from;
+    memcpy(&f.a, buf, sizeof f.a);
+    f.a.serverName[sizeof f.a.serverName - 1] = '\0';
+    if (f.a.nonce != d.nonce) continue;
+    // One transmitter answers once per reachable broadcast address: keep one entry per stream,
+    // preferring a non-loopback address.
+    auto it = std::find_if(found.begin(), found.end(), [&](const Found& x) { return x.a.streamId == f.a.streamId; });
+    if (it == found.end()) found.push_back(f);
+    else if (ntohl(it->addr.sin_addr.s_addr) >> 24 == 127) *it = f;
+  }
+  return found;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
   std::string server = "127.0.0.1", wavPath;
   uint16_t port = kDefaultServerPort, localPort = 0;
-  double duration = 0;
+  double duration = 0, discoverOnly = 0;
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
     auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
@@ -43,8 +110,11 @@ int main(int argc, char** argv) {
     else if (a == "--local-port") localPort = static_cast<uint16_t>(atoi(next().c_str()));
     else if (a == "--duration") duration = atof(next().c_str());
     else if (a == "--wav") wavPath = next();
+    else if (a == "--discover") discoverOnly = (i + 1 < argc && argv[i + 1][0] != '-') ? atof(next().c_str()) : 2.0;
     else {
-      printf("Usage: vmon-rx --server <ip> [--port %u] [--local-port n] [--duration sec] [--wav out.wav]\n",
+      printf("Usage: vmon-rx --server <ip|auto> [--port %u] [--local-port n] [--duration sec] [--wav out.wav]\n"
+             "       vmon-rx --discover [sec]     list transmitters on the local networks and exit\n"
+             "       --server auto connects to the first transmitter found.\n",
              kDefaultServerPort);
       return a == "--help" ? 0 : 2;
     }
@@ -64,6 +134,29 @@ int main(int argc, char** argv) {
   BOOL connReset = FALSE;
   DWORD ret = 0;
   WSAIoctl(s, SIO_UDP_CONNRESET, &connReset, sizeof connReset, nullptr, 0, &ret, nullptr, nullptr);
+  if (discoverOnly > 0 || server == "auto") {
+    const double secs = discoverOnly > 0 ? discoverOnly : 2.0;
+    const int64_t ds = nowUs();
+    std::vector<Found> found = discover(s, port, secs);
+    printf("Discovery: %zu transmitter(s) in %.1f s\n", found.size(), (nowUs() - ds) / 1e6);
+    for (const Found& f : found) {
+      char ip[32];
+      inet_ntop(AF_INET, &f.addr.sin_addr, ip, sizeof ip);
+      printf("  %-15s port %u  \"%s\"  %u Hz %s, %u frames/pkt, redundancy %u, %u receiver(s)%s%s, stream %08X\n", ip,
+             f.a.serverPort, f.a.serverName, f.a.sampleRate, f.a.channels == 2 ? "stereo" : "mono", f.a.framesPerPacket,
+             f.a.redundancy, f.a.clientCount, (f.a.flags & 1) ? ", test signal" : "", (f.a.flags & 2) ? ", measuring" : "",
+             f.a.streamId);
+    }
+    if (discoverOnly > 0) return found.empty() ? 1 : 0;
+    if (found.empty()) {
+      fprintf(stderr, "no transmitter found\n");
+      return 1;
+    }
+    char ip[32];
+    inet_ntop(AF_INET, &found[0].addr.sin_addr, ip, sizeof ip);
+    server = ip;
+    port = found[0].a.serverPort;
+  }
   sockaddr_in srv{};
   srv.sin_family = AF_INET;
   srv.sin_port = htons(port);

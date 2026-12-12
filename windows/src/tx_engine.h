@@ -78,6 +78,7 @@ class TxEngine {
   uint64_t gapFrames() const { return gapFrames_.load(std::memory_order_relaxed); }
   uint64_t clipped() const { return clipped_.load(std::memory_order_relaxed); }
   uint64_t framesCaptured() const { return frames_.load(std::memory_order_relaxed); }
+  uint64_t discoverReplies() const { return discoverReplies_.load(std::memory_order_relaxed); }
   float takePeak(int ch);  // peak since last call, linear 0..1
   float takeReturnPeak();
   Percentiles captureAgeWindow() { return captureAge_.rotate(); }
@@ -148,6 +149,7 @@ class TxEngine {
   // stats
   std::atomic<uint64_t> packetsBuilt_{0}, packetsSent_{0}, sendErrors_{0}, glitches_{0}, gapFrames_{0}, clipped_{0},
       frames_{0};
+  std::atomic<uint64_t> discoverReplies_{0};
   std::atomic<uint32_t> peakBits_[kMaxChannels] = {};
   std::atomic<uint32_t> returnPeakBits_{0};
   WindowedHistogram captureAge_{0.0, 200.0};

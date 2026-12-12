@@ -383,6 +383,26 @@ void TxEngine::controlMain() {
         } else if (type == static_cast<uint8_t>(PacketType::Bye)) {
           Client* c = findClient(from);
           if (c && !c->isStatic) removeClient(c);
+        } else if (type == static_cast<uint8_t>(PacketType::Discover) && n == static_cast<int>(sizeof(DiscoverPacket))) {
+          DiscoverPacket dp;
+          memcpy(&dp, buf, sizeof dp);
+          AnnouncePacket an{};
+          an.h = makeHeader(PacketType::Announce, sizeof an);
+          an.nonce = dp.nonce;
+          an.streamId = streamId_;
+          an.sampleRate = fmt_.sampleRate;
+          an.serverPort = cfg_.port;
+          an.framesPerPacket = static_cast<uint16_t>(cfg_.framesPerPacket);
+          an.channels = static_cast<uint8_t>(ch_);
+          an.redundancy = static_cast<uint8_t>(cfg_.redundancy);
+          int active = 0;
+          for (const Client& c : clients_) active += c.state.load() == 1 ? 1 : 0;
+          an.clientCount = static_cast<uint8_t>(active);
+          an.flags = static_cast<uint8_t>((cfg_.source != SourceMode::Input ? 1 : 0) | (cfg_.returnChannel >= 0 ? 2 : 0));
+          copyName(an.serverName, cfg_.serverName.c_str());
+          sendto(sock_, reinterpret_cast<const char*>(&an), sizeof an, 0, reinterpret_cast<const sockaddr*>(&from),
+                 sizeof from);
+          discoverReplies_.fetch_add(1, std::memory_order_relaxed);
         }
       }
     }

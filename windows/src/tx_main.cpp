@@ -207,6 +207,29 @@ class TimerClock {
 
 }  // namespace
 
+// This PC's IPv4 addresses (for the startup banner), loopback and link-local excluded.
+static std::string localIpv4List() {
+  std::string out;
+  char host[256] = {};
+  if (gethostname(host, sizeof host) != 0) return out;
+  addrinfo hints{};
+  hints.ai_family = AF_INET;
+  hints.ai_socktype = SOCK_DGRAM;
+  addrinfo* res = nullptr;
+  if (getaddrinfo(host, nullptr, &hints, &res) != 0) return out;
+  for (addrinfo* a = res; a; a = a->ai_next) {
+    const auto* sin = reinterpret_cast<const sockaddr_in*>(a->ai_addr);
+    const uint32_t ip = ntohl(sin->sin_addr.s_addr);
+    if ((ip >> 24) == 127 || (ip >> 16) == 0xA9FE) continue;
+    char b[32];
+    inet_ntop(AF_INET, &sin->sin_addr, b, sizeof b);
+    out += " ";
+    out += b;
+  }
+  freeaddrinfo(res);
+  return out;
+}
+
 int main(int argc, char** argv) {
   CaptureOptions cap;
   TxConfig cfg;
@@ -366,7 +389,8 @@ int main(int argc, char** argv) {
   printf("Send   : %s ch %d%s, %u frames/packet (%.2f ms), redundancy %d, source: %s\n",
          channels == 1 ? "mono" : "stereo", firstChannel, channels == 2 ? ("-" + std::to_string(firstChannel + 1)).c_str() : "",
          cfg.framesPerPacket, 1000.0 * cfg.framesPerPacket / fmt.sampleRate, cfg.redundancy, srcName);
-  printf("Network: UDP port %u, stream id %08X. Receivers connect to this PC's IP.\n", cfg.port, engine.streamId());
+  printf("Network: UDP port %u, stream id %08X. Phones find this PC automatically (discovery),\n"
+         "         or type one of its addresses:%s\n", cfg.port, engine.streamId(), localIpv4List().c_str());
   if (measure) printf("Measure: chirp every %.1f s, return on input channel %d\n", cfg.clickIntervalSec, returnChannel);
   printf("Press Ctrl+C to stop.\n\n");
   fflush(stdout);
@@ -443,7 +467,8 @@ int main(int argc, char** argv) {
                "Packet age at send (since driver timestamp of its oldest sample, last 2 s): median %.2f ms  p95 %.2f  p99 %.2f  max %.2f\x1b[K\n",
                ageWin.median, ageWin.p95, ageWin.p99, ageWin.max);
       o += line;
-      snprintf(line, sizeof line, "Receivers: %zu\x1b[K\n", clients.size());
+      snprintf(line, sizeof line, "Receivers: %zu   (discovery replies: %llu)\x1b[K\n", clients.size(),
+               (unsigned long long)engine.discoverReplies());
       o += line;
       for (const auto& c : clients) {
         if (c.hasStats) {

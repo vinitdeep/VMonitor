@@ -8,6 +8,10 @@ class Prefs(context: Context) {
     var host: String
         get() = p.getString("host", "") ?: ""
         set(v) = p.edit().putString("host", v).apply()
+    /** Name of the transmitter last picked from the discovery list (follows it if its IP changes). */
+    var serverName: String
+        get() = p.getString("serverName", "") ?: ""
+        set(v) = p.edit().putString("serverName", v).apply()
     var port: Int
         get() = p.getInt("port", NativeEngine.DEFAULT_PORT)
         set(v) = p.edit().putInt("port", v).apply()

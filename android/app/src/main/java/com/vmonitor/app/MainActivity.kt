@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -91,6 +94,38 @@ fun MonitorScreen() {
     val running by AppState.running
     val noisyMuted by AppState.noisyMuted
     val wifiBound by AppState.wifiBound
+    var found by remember { mutableStateOf(emptyList<Transmitter>()) }
+    var scanning by remember { mutableStateOf(false) }
+    var scans by remember { mutableIntStateOf(0) }
+    var rescan by remember { mutableIntStateOf(0) }
+
+    fun connect(t: Transmitter?) {
+        val port = t?.port ?: portText.toIntOrNull() ?: NativeEngine.DEFAULT_PORT
+        val ip = t?.ip ?: host
+        if (t != null) { host = t.ip; portText = t.port.toString() }
+        prefs.host = ip; prefs.port = port
+        prefs.serverName = t?.name ?: found.firstOrNull { it.ip == ip && it.port == port }?.name ?: ""
+        MonitorService.start(ctx, ip, port)
+    }
+
+    // Look for transmitters every few seconds while not connected.
+    LaunchedEffect(running, rescan) {
+        while (!running) {
+            scanning = true
+            val port = portText.toIntOrNull() ?: NativeEngine.DEFAULT_PORT
+            val list = Discovery.scan(ctx, port, listOfNotNull(host.takeIf { it.isNotBlank() }))
+            found = list
+            scanning = false
+            scans++
+            // The PC got a new address from DHCP: follow the transmitter picked last time by name.
+            val moved = list.singleOrNull { it.name == prefs.serverName && prefs.serverName.isNotEmpty() }
+            if (moved != null && moved.ip != host && host == prefs.host) {
+                host = moved.ip; portText = moved.port.toString()
+                prefs.host = moved.ip; prefs.port = moved.port
+            }
+            delay(3000)
+        }
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -104,6 +139,7 @@ fun MonitorScreen() {
     Column(
         Modifier
             .fillMaxSize()
+            .safeDrawingPadding()  // Android 15 draws apps edge to edge: keep clear of the status bar and keyboard
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -140,6 +176,23 @@ fun MonitorScreen() {
         // ---- connection ----
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!running) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Transmitters on this network", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { rescan++ }, enabled = !scanning) { Text(if (scanning) "Searching…" else "Search") }
+                    }
+                    if (found.isEmpty()) {
+                        Text(
+                            if (scans == 0) "Searching…"
+                            else "None found. Start vmon-tx on the PC and join the same Wi-Fi, or type the PC's IP below.",
+                            fontSize = 12.sp, color = Color.Gray
+                        )
+                    }
+                    found.forEach { t ->
+                        TransmitterRow(t, selected = t.ip == host && t.port.toString() == portText) { connect(t) }
+                    }
+                    Text("Or connect by IP", fontSize = 12.sp, color = Color.Gray)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = host, onValueChange = { host = it.trim() },
@@ -156,13 +209,7 @@ fun MonitorScreen() {
                 }
                 Button(
                     onClick = {
-                        if (running) {
-                            MonitorService.stop(ctx)
-                        } else {
-                            val port = portText.toIntOrNull() ?: NativeEngine.DEFAULT_PORT
-                            prefs.host = host; prefs.port = port
-                            MonitorService.start(ctx, host, port)
-                        }
+                        if (running) MonitorService.stop(ctx) else connect(null)
                     },
                     enabled = running || host.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = if (running) Red else Green),
@@ -241,6 +288,33 @@ fun MonitorScreen() {
                 "True end-to-end latency is measured with the loopback test on the PC (vmon-tx --measure).",
             fontSize = 11.sp, color = Color.Gray
         )
+    }
+}
+
+@Composable
+private fun TransmitterRow(t: Transmitter, selected: Boolean, onClick: () -> Unit) {
+    val format = "${t.sampleRate / 1000.0} kHz ${if (t.channels == 2) "stereo" else "mono"}"
+    val who = when (t.receivers) { 0 -> "no listeners"; 1 -> "1 listener"; else -> "${t.receivers} listeners" }
+    val extra = listOfNotNull(if (t.testSignal) "test signal" else null, if (t.measuring) "measuring" else null)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(
+                if (selected) Green.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant,
+                RoundedCornerShape(8.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(t.name.ifBlank { "V Monitor TX" }, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text(
+                (listOf("${t.ip}:${t.port}", format, who) + extra).joinToString(" · "),
+                fontSize = 12.sp, color = Color.LightGray
+            )
+        }
+        Text("Connect", color = Green, fontWeight = FontWeight.SemiBold)
     }
 }
 

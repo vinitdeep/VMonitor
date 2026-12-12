@@ -41,6 +41,11 @@ earphones, volume, mute and latency modes. Right: live receiver statistics.
 <img src="docs/screenshots/android-statistics.png" width="300" alt="V Monitor app statistics">
 </p>
 
+**Finding the PC.** Running transmitters are listed with their name, address, format and listener count;
+tap one to connect. (Captured in the Android 15 emulator against `vmon-tx --source tone --name "Studio PC"`.)
+
+<img src="docs/screenshots/android-discovery-emulator.png" width="300" alt="V Monitor transmitter list">
+
 ## How it works
 
 ### In plain words
@@ -52,8 +57,9 @@ earphones, volume, mute and latency modes. Right: live receiver statistics.
    packet: raw 16-bit sound, no compression, so no encoding delay. Each packet also carries a copy of the
    previous chunk, so one lost packet doesn't cause a gap.
 3. **The packets go straight to each phone over Wi-Fi.** Plain UDP on your local network: no internet,
-   no server, no retransmission waits. A phone joins by sending "hello" to the PC's IP address five
-   times a second. The PC sends audio to every phone that is saying hello, and the hello messages carry
+   no server, no retransmission waits. The app finds transmitters by broadcasting a tiny "discover"
+   packet on the local network; every running `vmon-tx` answers with its name and format. A phone then
+   joins by sending "hello" to that PC five times a second. The PC sends audio to every phone that is saying hello, and the hello messages carry
    each phone's statistics back to the PC console.
 4. **The phone keeps just enough audio in reserve.** Wi-Fi delivers packets unevenly, so the app holds a
    small *jitter buffer*. It continuously measures the worst recent delay and keeps the buffer only that
@@ -91,7 +97,7 @@ The `.exe` files and the APK come from the [Releases page](https://github.com/vi
 | Path | What |
 |---|---|
 | `vmon-tx.exe` | Transmitter: WASAPI exclusive capture → UDP. Live meters, per-receiver stats, loopback latency test. |
-| `vmon-rx.exe` | PC test receiver: loss, reordering, RFC 3550 jitter, transit, drift; can record what it receives to WAV. |
+| `vmon-rx.exe` | PC test receiver: loss, reordering, RFC 3550 jitter, transit, drift; can record what it receives to WAV. `--discover` lists transmitters on the network; `--server auto` connects to the first one found. |
 | `vmon-latency.exe` | Offline latency analyser for 2-channel recordings + self-test. |
 | `vmon-playout-sim.exe` | Runs the Android playout code (jitter buffer, drift, concealment) on the PC against simulated networks. |
 | `VMonitor-<version>.apk` | The Android receiver app (`com.vmonitor.app`). |
@@ -126,19 +132,21 @@ Android debug key. That's fine for sideloading but not for the Play Store.
 
 ## Run it
 
-1. Find the PC's IP address on the monitor network: `ipconfig` (for example `192.168.1.20`).
-2. List capture devices:
+1. List capture devices:
    ```
    vmon-tx --list
    ```
-3. Start the transmitter on your interface (index or part of its name):
+2. Start the transmitter on your interface (index or part of its name):
    ```
    vmon-tx --device "AudioBox" --channels 1 --channel 1 --buffer 64 --frames 64 --redundancy 1
    ```
    Stereo: `--channels 2 --channel 1` sends inputs 1+2. Test without an input: `--source tone`.
-4. On the phone: open **V Monitor**, type the PC's IP, keep port `47800`, tap **Connect**. The status turns
+3. On the phone: open **V Monitor**. Running transmitters appear under **Transmitters on this network**
+   (name, address, format, how many phones are listening); tap one. If none shows up (some access points
+   block broadcasts), type the PC's IP (the transmitter prints its addresses at startup) and tap **Connect**.
+   The app remembers the transmitter by name, so it follows the PC to a new IP after a DHCP change. The status turns
    **Playing** and the transmitter console shows the receiver with its buffer, latency, loss and underruns.
-5. Pick a latency mode: **Ultra-low** (smallest buffer, expect dropouts on a busy network), **Balanced**
+4. Pick a latency mode: **Ultra-low** (smallest buffer, expect dropouts on a busy network), **Balanced**
    (default) or **Stable** (rides out Wi-Fi spikes).
 
 If the phone can't reach the PC (firewall, client isolation on the AP), start the transmitter with the phone
@@ -256,7 +264,8 @@ On this phone: use **Stable** on Wi-Fi for clean audio (+8 ms) and Balanced only
   AudioBox, ASIO (PreSonus Universal Control) may allow periods below WASAPI's 3 ms.
 - Measured on one phone only (realme X, speaker output). Other phones, wired earphones, long soak tests and
   range/roaming tests are still to do (Phase 4).
-- No automatic discovery yet: you type the PC's IP (discovery is Phase 7).
+- Discovery tested on the PC (`vmon-rx --discover`, two transmitters on different ports) and in the Android
+  emulator (found the PC, tapped, played with 0 loss); not yet on a real phone over Wi-Fi.
 - One transmitter mix to all phones; per-musician mixes are Phase 6.
 - Gradle wrapper for Windows only (`gradlew.bat`).
 

@@ -1,6 +1,6 @@
 # V Monitor: status (read this first)
 
-Last updated 2026-12-11. GitHub: PUBLIC repo vinitdeep/VMonitor (MIT) (main), release v0.1.0 has the exe zip + APK.
+Last updated 2026-12-12. GitHub: PUBLIC repo vinitdeep/VMonitor (MIT) (main), release v0.1.0 has the exe zip + APK.
 
 ## Done
 - Phase 1 Windows transmitter `vmon-tx` (WASAPI exclusive, MMCSS, UDP, redundancy, live stats, loopback e2e
@@ -9,6 +9,15 @@ Last updated 2026-12-11. GitHub: PUBLIC repo vinitdeep/VMonitor (MIT) (main), re
   with JAVA_HOME = Android Studio JBR. APK: `android\app\build\outputs\apk\release\app-release.apk`.
 - PC → realme X tested end to end over USB tethering with live AudioBox input: plays, stats work, mute,
   mode switch, signal-loss state, disconnect. Results in README "Measured results".
+
+- 2026-12-12 Automatic discovery (spec: "add discovery after the prototype works"): Discover (type 5,
+  broadcast) / Announce (type 6, unicast reply) in `common/vmon_protocol.h`, docs/PROTOCOL.md. vmon-tx
+  answers and prints its IPs; `vmon-rx --discover [sec]` / `--server auto`; app `Discovery.kt` + list in
+  MainActivity (tap to connect, follows a known transmitter name to a new IP). Also fixed the Android 15
+  edge-to-edge overlap (safeDrawingPadding). TESTED: PC (2 transmitters, different ports) + emulator
+  (found via direct query to 10.0.2.2, tap → Playing, 0 loss). NOT yet tested on a real phone over Wi-Fi
+  broadcast. Emulator note: its virtual Wi-Fi can't reach 10.0.2.2, test with `svc wifi disable`.
+  No new GitHub release yet (v0.1.0 has no discovery): make v0.2.0 after a real-phone test.
 
 ## Key findings
 - 2026-12-11 MEASURED e2e (acoustic, phone speaker → mic on AudioBox in 2): Wi-Fi AirFiber_5G Balanced median
@@ -31,6 +40,7 @@ Last updated 2026-12-11. GitHub: PUBLIC repo vinitdeep/VMonitor (MIT) (main), re
   corrupts binary).
 
 ## Next (Phase 4+)
+0. On a real phone over Wi-Fi: check the transmitter list appears (broadcast), then release v0.2.0.
 1. Test a second phone (realme 11 Pro+): MMAP? same packet bursts?
 2. Earphone output via cable into AudioBox input 2 (more reliable than speaker→mic; many chirps were missed).
 3. Investigate the packet bursts (phone Wi-Fi power save / driver).

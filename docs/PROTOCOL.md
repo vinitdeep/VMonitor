@@ -5,6 +5,7 @@ Source of truth: [`common/vmon_protocol.h`](../common/vmon_protocol.h) (compile-
 ## Transport
 
 - UDP unicast over IPv4 only. No TCP, no HTTP, no multicast (multicast is unreliable and slow on Wi-Fi).
+  The one exception is discovery: a receiver may send a 16-byte Discover to a broadcast address.
 - Transmitter listens on **47800**. Receivers bind **47801** (any port works: the transmitter replies to
   the Hello's source address).
 - All fields little-endian. Packed structs are copied with `memcpy`, never cast from the receive buffer.
@@ -18,7 +19,7 @@ Every packet starts with an 8-byte common header:
 |---|---|---|
 | 0 | u32 | magic `0x4E4F4D56` ("VMON") |
 | 4 | u8 | version = 1 |
-| 5 | u8 | type: 1 Audio, 2 Hello, 3 HelloAck, 4 Bye |
+| 5 | u8 | type: 1 Audio, 2 Hello, 3 HelloAck, 4 Bye, 5 Discover, 6 Announce |
 | 6 | u16 | total packet length in bytes |
 
 Packets with a wrong magic, version or length are dropped.
@@ -65,6 +66,30 @@ a diagnostic; playout timing never depends on it.
 ### Bye, 16 bytes
 
 Either side, on clean shutdown. The transmitter forgets the client immediately.
+
+### Discover (receiver → broadcast :47800), 16 bytes
+
+`u32 nonce`, `u32 reserved`. Sent to 255.255.255.255 and to the subnet broadcast address of every local
+IPv4 interface (and optionally straight to a known IP, for access points that drop broadcasts), three
+times 350 ms apart, because Wi-Fi sends broadcasts without retries. On Android, Wi-Fi/Ethernet networks
+each get a socket bound to that network; one unbound socket covers USB tethering.
+
+### Announce (transmitter → the Discover's source, unicast), 60 bytes
+
+| Field | Meaning |
+|---|---|
+| `u32 nonce` | copied from the Discover |
+| `u32 streamId` | same id as in Audio packets (tells transmitters apart; one PC answers once per address it was reached on) |
+| `u32 sampleRate` | stream sample rate |
+| `u16 serverPort` | port to send Hello to |
+| `u16 framesPerPacket` | new frames per packet |
+| `u8 channels`, `u8 redundancy` | stream format |
+| `u8 clientCount` | receivers currently registered |
+| `u8 flags` | bit 0: test signal, bit 1: latency measurement running |
+| `char serverName[32]` | `--name`, NUL-terminated UTF-8 |
+
+A transmitter never announces unasked, so discovery costs no airtime while nobody is looking. Old
+transmitters ignore type 5, so the protocol version stays 1.
 
 ## Timing and sizes at 48 kHz, 64 frames/packet, mono, redundancy 1
 

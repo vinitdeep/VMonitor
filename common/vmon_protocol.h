@@ -8,6 +8,7 @@
 //   Transmitter --HelloAck (clock-sync echo)--> Receiver
 //   Transmitter --Audio (one packet per block, e.g. 64 frames = 1.33 ms)--> Receiver :47801
 //   Either side --Bye--> other side
+//   Receiver --Discover (broadcast)--> :47800, every transmitter --Announce (unicast)--> Receiver
 //
 // A receiver that stops sending Hello is dropped by the transmitter after 3 s.
 // See docs/PROTOCOL.md for the full description.
@@ -28,7 +29,7 @@ constexpr int kMaxChannels = 2;
 constexpr int kHelloIntervalMs = 200;
 constexpr int kClientTimeoutMs = 3000;
 
-enum class PacketType : uint8_t { Audio = 1, Hello = 2, HelloAck = 3, Bye = 4 };
+enum class PacketType : uint8_t { Audio = 1, Hello = 2, HelloAck = 3, Bye = 4, Discover = 5, Announce = 6 };
 enum class SampleFormat : uint8_t { PcmS16LE = 1 };
 
 enum AudioFlags : uint16_t {
@@ -108,12 +109,36 @@ struct ByePacket {
   CommonHeader h;
   uint32_t clientId;
 };
+
+// Receiver -> broadcast address :47800. Asks every transmitter on the network to announce itself.
+struct DiscoverPacket {
+  CommonHeader h;
+  uint32_t nonce;  // echoed in the Announce, so a receiver can match replies to its query
+  uint32_t reserved;
+};
+
+// Transmitter -> the Discover's source address (unicast). Never sent unasked.
+struct AnnouncePacket {
+  CommonHeader h;
+  uint32_t nonce;      // DiscoverPacket::nonce
+  uint32_t streamId;   // same as in Audio packets; tells two transmitters on one PC apart
+  uint32_t sampleRate;
+  uint16_t serverPort;  // port to send Hello to (normally the Announce's source port)
+  uint16_t framesPerPacket;
+  uint8_t channels;
+  uint8_t redundancy;
+  uint8_t clientCount;  // receivers currently registered
+  uint8_t flags;        // bit 0: sending a test signal, bit 1: latency measurement running
+  char serverName[32];  // NUL-terminated UTF-8
+};
 #pragma pack(pop)
 
 static_assert(sizeof(CommonHeader) == 8, "CommonHeader layout");
 static_assert(sizeof(AudioHeader) == 52, "AudioHeader layout");
 static_assert(sizeof(HelloPacket) == 108, "HelloPacket layout");
 static_assert(sizeof(HelloAckPacket) == 80, "HelloAckPacket layout");
+static_assert(sizeof(DiscoverPacket) == 16, "DiscoverPacket layout");
+static_assert(sizeof(AnnouncePacket) == 60, "AnnouncePacket layout");
 
 inline CommonHeader makeHeader(PacketType t, size_t length) {
   CommonHeader h;
