@@ -126,7 +126,7 @@ If you use a VPN client (NordVPN etc.), enable its "allow LAN / local network" o
 
 ### Android receiver
 ```powershell
-adb install -r VMonitor-0.1.0.apk
+adb install -r VMonitor-0.2.0.apk
 ```
 (or copy the APK to the phone and open it; allow "install unknown apps"). The release APK is signed with the
 Android debug key. That's fine for sideloading but not for the Play Store.
