@@ -1,6 +1,6 @@
 # V Monitor: status (read this first)
 
-Last updated 2026-12-12. GitHub: PUBLIC repo vinitdeep/VMonitor (MIT) (main), release v0.1.0 has the exe zip + APK.
+Last updated 2026-12-12. GitHub: PUBLIC repo vinitdeep/VMonitor (MIT) (main), latest release v0.2.0 (discovery) has the exe zip + APK; v0.1.0 kept.
 
 ## Done
 - Phase 1 Windows transmitter `vmon-tx` (WASAPI exclusive, MMCSS, UDP, redundancy, live stats, loopback e2e
@@ -17,7 +17,7 @@ Last updated 2026-12-12. GitHub: PUBLIC repo vinitdeep/VMonitor (MIT) (main), re
   edge-to-edge overlap (safeDrawingPadding). TESTED: PC (2 transmitters, different ports) + emulator
   (found via direct query to 10.0.2.2, tap → Playing, 0 loss) + realme X on AirFiber_5G Wi-Fi: found by
   BROADCAST with the IP field empty, tap → Playing, 0 lost, "1 listener" shown correctly. PASSED. Emulator note: its virtual Wi-Fi can't reach 10.0.2.2, test with `svc wifi disable`.
-  No new GitHub release yet (v0.1.0 has no discovery): v0.2.0 waiting for the user's OK.
+  RELEASED v0.2.0 on GitHub 2026-12-12 (versions bumped to 0.2.0, versionCode 2).
 
 ## Key findings
 - 2026-12-11 MEASURED e2e (acoustic, phone speaker → mic on AudioBox in 2): Wi-Fi AirFiber_5G Balanced median
@@ -40,7 +40,6 @@ Last updated 2026-12-12. GitHub: PUBLIC repo vinitdeep/VMonitor (MIT) (main), re
   corrupts binary).
 
 ## Next (Phase 4+)
-0. Release v0.2.0 (exe zip + APK) once the user says OK.
 1. Test a second phone (realme 11 Pro+): MMAP? same packet bursts?
 2. Earphone output via cable into AudioBox input 2 (more reliable than speaker→mic; many chirps were missed).
 3. Investigate the packet bursts (phone Wi-Fi power save / driver).
