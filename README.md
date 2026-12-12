@@ -42,9 +42,10 @@ earphones, volume, mute and latency modes. Right: live receiver statistics.
 </p>
 
 **Finding the PC.** Running transmitters are listed with their name, address, format and listener count;
-tap one to connect. (Captured in the Android 15 emulator against `vmon-tx --source tone --name "Studio PC"`.)
+tap one to connect. (realme X on 5 GHz Wi-Fi, found by broadcast with no IP typed; `vmon-tx --source tone
+--name "Studio PC"`, one PC test receiver attached.)
 
-<img src="docs/screenshots/android-discovery-emulator.png" width="300" alt="V Monitor transmitter list">
+<img src="docs/screenshots/android-discovery.png" width="300" alt="V Monitor transmitter list">
 
 ## How it works
 
@@ -264,8 +265,9 @@ On this phone: use **Stable** on Wi-Fi for clean audio (+8 ms) and Balanced only
   AudioBox, ASIO (PreSonus Universal Control) may allow periods below WASAPI's 3 ms.
 - Measured on one phone only (realme X, speaker output). Other phones, wired earphones, long soak tests and
   range/roaming tests are still to do (Phase 4).
-- Discovery tested on the PC (`vmon-rx --discover`, two transmitters on different ports) and in the Android
-  emulator (found the PC, tapped, played with 0 loss); not yet on a real phone over Wi-Fi.
+- Discovery tested 2026-12-12 on the PC (two transmitters on different ports), in the Android 15 emulator, and
+  on the realme X over 5 GHz Wi-Fi (found by broadcast with the IP field empty, tap → Playing, 0 loss,
+  listener count correct). Networks whose access point drops broadcasts still need the IP typed once.
 - One transmitter mix to all phones; per-musician mixes are Phase 6.
 - Gradle wrapper for Windows only (`gradlew.bat`).
 
